@@ -37,7 +37,7 @@
       "postcss": "^8.5.18"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.5"
+      "minimatch": "11.0.10"
     }
   },
   "devDependencies": {
