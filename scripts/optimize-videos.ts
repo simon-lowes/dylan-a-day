@@ -2,6 +2,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 
 const execFileAsync = promisify(execFile);
 
@@ -19,8 +20,9 @@ const TOTAL_VIDEOS = 30;
  * - 720p (was 1080p): Better for web/mobile, ~75% of 1080p size
  * - 24fps: Reduces file size by ~20% for videos with higher source fps
  * - Level 4.0: Ensures compatibility with all modern browsers
+ * - Metadata stripping (-map_metadata -1, -map_chapters -1): removes GPS/device PII before R2 upload
  */
-const FFMPEG_SETTINGS = {
+export const FFMPEG_SETTINGS = {
   videoCodec: 'libx264',
   crf: '28',
   preset: 'slow',
@@ -34,18 +36,16 @@ const FFMPEG_SETTINGS = {
   movflags: '+faststart'
 };
 
-async function optimizeVideo(index: number): Promise<void> {
-  const inputPath = path.join(SOURCE_DIR, `${index}.mp4`);
-  const outputPath = path.join(OUTPUT_DIR, `${index}.mp4`);
-
-  if (!fs.existsSync(inputPath)) {
-    console.log(`⏭️  Skipping ${index}.mp4 (not found)`);
-    return;
-  }
-
-  // Build FFmpeg arguments array (execFile avoids shell injection from file paths)
-  const args = [
+/**
+ * Build FFmpeg arguments array (execFile avoids shell injection from file paths).
+ * Strips global/stream metadata and chapters so smartphone GPS coordinates,
+ * camera make/model, and creation timestamps are not uploaded to public R2.
+ */
+export function buildFfmpegArgs(inputPath: string, outputPath: string): string[] {
+  return [
     '-i', inputPath,
+    '-map_metadata', '-1',
+    '-map_chapters', '-1',
     '-c:v', FFMPEG_SETTINGS.videoCodec,
     '-crf', FFMPEG_SETTINGS.crf,
     '-preset', FFMPEG_SETTINGS.preset,
@@ -58,6 +58,18 @@ async function optimizeVideo(index: number): Promise<void> {
     '-y', // Overwrite output
     outputPath
   ];
+}
+
+async function optimizeVideo(index: number): Promise<void> {
+  const inputPath = path.join(SOURCE_DIR, `${index}.mp4`);
+  const outputPath = path.join(OUTPUT_DIR, `${index}.mp4`);
+
+  if (!fs.existsSync(inputPath)) {
+    console.log(`⏭️  Skipping ${index}.mp4 (not found)`);
+    return;
+  }
+
+  const args = buildFfmpegArgs(inputPath, outputPath);
 
   const inputStats = fs.statSync(inputPath);
   const inputSizeMB = (inputStats.size / 1024 / 1024).toFixed(2);
@@ -93,4 +105,11 @@ async function main() {
   console.log('\n✅ Video optimization complete!');
 }
 
-main().catch(console.error);
+const isDirectRun =
+  typeof process !== 'undefined' &&
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isDirectRun) {
+  main().catch(console.error);
+}
