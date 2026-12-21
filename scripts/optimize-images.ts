@@ -27,26 +27,14 @@ async function optimizeImages() {
     totalOriginalSize += originalStats.size;
 
     try {
-      const image = sharp(filePath);
-      const metadata = await image.metadata();
-
-      // Only resize if larger than max dimensions
-      let resizeOptions = {};
-      if (
-        metadata.width &&
-        metadata.height &&
-        (metadata.width > MAX_WIDTH || metadata.height > MAX_HEIGHT)
-      ) {
-        resizeOptions = {
+      const outputBuffer = await sharp(filePath)
+        .rotate() // Apply EXIF orientation before stripping metadata and resizing
+        .resize({
           width: MAX_WIDTH,
           height: MAX_HEIGHT,
-          fit: "inside" as const,
+          fit: "inside",
           withoutEnlargement: true,
-        };
-      }
-
-      const outputBuffer = await image
-        .resize(resizeOptions)
+        })
         .jpeg({ quality: QUALITY, progressive: true })
         .toBuffer();
 
@@ -79,10 +67,10 @@ async function optimizeImages() {
     }
   }
 
-  const totalSavings = (
-    ((totalOriginalSize - totalOptimizedSize) / totalOriginalSize) *
-    100
-  ).toFixed(1);
+  const totalSavings =
+    totalOriginalSize > 0
+      ? (((totalOriginalSize - totalOptimizedSize) / totalOriginalSize) * 100).toFixed(1)
+      : "0.0";
 
   console.log("\n✅ Optimization complete!");
   console.log(

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   lcgNext,
+  getDayOfYear,
   getDailyImageIndex,
   getDailyDirectionFlip,
   getSmartKenBurnsClass,
@@ -10,7 +11,6 @@ import {
   TOTAL_IMAGES,
   TOTAL_VIDEOS,
   VIDEO_START_DAY,
-  VIDEO_INTERVAL,
 } from '../daily-media';
 
 describe('lcgNext (Park-Miller LCG)', () => {
@@ -75,24 +75,17 @@ describe('getDailyImageIndex', () => {
   });
 
   it('produces no repeats within a year (Fisher-Yates guarantee)', () => {
-    // The shuffle produces a permutation seeded by year, indexed by dayOfYear.
-    // DST transitions can cause two calendar days to share a dayOfYear value,
-    // but distinct dayOfYear values always map to distinct image indices.
+    // Every calendar day of the year must map to a distinct image index,
+    // including across DST spring-forward and fall-back transitions.
     const year = 2026;
-    const dayOfYearToIndex = new Map<number, number>();
+    const indices: number[] = [];
 
     for (let d = 1; d <= 365; d++) {
       const date = new Date(year, 0, d);
-      const idx = getDailyImageIndex(TOTAL_IMAGES, date);
-      const startOfYear = new Date(year, 0, 0);
-      const diff = date.getTime() - startOfYear.getTime();
-      const dayOfYear = Math.floor(diff / (1000 * 60 * 60 * 24));
-      dayOfYearToIndex.set(dayOfYear, idx);
+      indices.push(getDailyImageIndex(TOTAL_IMAGES, date));
     }
 
-    // Each unique dayOfYear should map to a unique image index
-    const uniqueIndices = new Set(dayOfYearToIndex.values());
-    expect(uniqueIndices.size).toBe(dayOfYearToIndex.size);
+    expect(new Set(indices).size).toBe(365);
   });
 
   it('wraps correctly when dayOfYear exceeds totalImages', () => {
@@ -315,10 +308,10 @@ describe('getVideoIndex', () => {
     // catalog is used and no day repeats another (no collisions, no skips).
     const year = 2026;
     const videoDays = getVideoDays(year);
-    const startOfYear = new Date(year, 0, 0);
 
     const indices = videoDays.map((dayOfYear) => {
-      const date = new Date(startOfYear.getTime() + dayOfYear * 24 * 60 * 60 * 1000);
+      // Construct local midnight calendar date so DST transitions are exercised.
+      const date = new Date(year, 0, dayOfYear);
       return getVideoIndex(date);
     });
 
@@ -329,6 +322,86 @@ describe('getVideoIndex', () => {
       expect(idx).toBeGreaterThanOrEqual(0);
       expect(idx).toBeLessThan(TOTAL_VIDEOS);
     });
+  });
+});
+
+describe('getDayOfYear (DST safety)', () => {
+  it('maps every calendar day of a common year (2026) strictly to 1..365', () => {
+    const days: number[] = [];
+    for (let d = 1; d <= 365; d++) {
+      days.push(getDayOfYear(new Date(2026, 0, d)));
+    }
+    expect(days[0]).toBe(1);
+    expect(days[364]).toBe(365);
+    expect(days).toEqual(Array.from({ length: 365 }, (_, i) => i + 1));
+  });
+
+  it('maps every calendar day of a leap year (2028) strictly to 1..366', () => {
+    const days: number[] = [];
+    for (let d = 1; d <= 366; d++) {
+      days.push(getDayOfYear(new Date(2028, 0, d)));
+    }
+    expect(getDayOfYear(new Date(2028, 1, 29))).toBe(60);
+    expect(days[365]).toBe(366);
+    expect(days).toEqual(Array.from({ length: 366 }, (_, i) => i + 1));
+  });
+
+  it('keeps Northern Hemisphere DST rollover strictly at local midnight (00:00-00:59 does not regress to yesterday)', () => {
+    // Europe/London springs forward 2026-03-29 and falls back 2026-10-25.
+    // America/New_York springs forward 2026-03-08 and falls back 2026-11-01.
+    const northernDates: Array<[number, number, number, number]> = [
+      [2026, 2, 8, 67],   // Mar 8 (US spring forward)
+      [2026, 2, 9, 68],   // Mar 9 (day after US spring forward)
+      [2026, 2, 29, 88],  // Mar 29 (UK spring forward)
+      [2026, 2, 30, 89],  // Mar 30 (day after UK spring forward)
+      [2026, 6, 15, 196], // Jul 15 (mid-summer DST)
+      [2026, 9, 25, 298], // Oct 25 (UK fall back)
+      [2026, 9, 26, 299], // Oct 26 (day after UK fall back)
+      [2026, 10, 1, 305], // Nov 1 (US fall back)
+      [2026, 10, 2, 306], // Nov 2 (day after US fall back)
+    ];
+
+    for (const [y, m, d, expectedDay] of northernDates) {
+      const midnight = new Date(y, m, d, 0, 0, 0);
+      const earlyMorning = new Date(y, m, d, 0, 30, 0);
+      const beforeOneAm = new Date(y, m, d, 0, 59, 59);
+      const noon = new Date(y, m, d, 12, 0, 0);
+      const lateNight = new Date(y, m, d, 23, 59, 59);
+
+      for (const sample of [midnight, earlyMorning, beforeOneAm, noon, lateNight]) {
+        expect(getDayOfYear(sample)).toBe(expectedDay);
+        expect(getDailyImageIndex(TOTAL_IMAGES, sample)).toBe(
+          getDailyImageIndex(TOTAL_IMAGES, noon)
+        );
+        expect(getVideoIndex(sample)).toBe(getVideoIndex(noon));
+      }
+    }
+  });
+
+  it('keeps Southern Hemisphere winter late-night (23:00-23:59) on the same day', () => {
+    // Australia/Sydney is UTC+11 on Dec 31 and UTC+10 during Apr-Oct winter.
+    const southernDates: Array<[number, number, number, number]> = [
+      [2026, 3, 5, 95],   // Apr 5 (AU fall back)
+      [2026, 3, 6, 96],   // Apr 6
+      [2026, 5, 15, 166], // Jun 15 (AU winter)
+      [2026, 9, 4, 277],  // Oct 4 (AU spring forward)
+      [2026, 9, 5, 278],  // Oct 5
+    ];
+
+    for (const [y, m, d, expectedDay] of southernDates) {
+      const noon = new Date(y, m, d, 12, 0, 0);
+      const elevenPm = new Date(y, m, d, 23, 0, 0);
+      const elevenThirtyPm = new Date(y, m, d, 23, 30, 0);
+      const endOfDay = new Date(y, m, d, 23, 59, 59);
+
+      for (const sample of [elevenPm, elevenThirtyPm, endOfDay]) {
+        expect(getDayOfYear(sample)).toBe(expectedDay);
+        expect(getDailyImageIndex(TOTAL_IMAGES, sample)).toBe(
+          getDailyImageIndex(TOTAL_IMAGES, noon)
+        );
+        expect(getVideoIndex(sample)).toBe(getVideoIndex(noon));
+      }
+    }
   });
 });
 

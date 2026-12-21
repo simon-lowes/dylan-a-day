@@ -34,75 +34,74 @@ body {
   }
 }
 
-/* Horizontal pan for landscape images on portrait screens */
+/* Horizontal pan for landscape images on portrait screens.
+ * Uses GPU-composited transform so inline object-position (focalStyle) is preserved. */
 @keyframes kenburns-pan-left {
   0% {
-    object-position: 100% center;
-    transform: scale(1.05);
+    transform: translate3d(-4%, 0, 0) scale(1.12);
   }
   100% {
-    object-position: 0% center;
-    transform: scale(1.05);
+    transform: translate3d(4%, 0, 0) scale(1.12);
   }
 }
 
 @keyframes kenburns-pan-right {
   0% {
-    object-position: 0% center;
-    transform: scale(1.05);
+    transform: translate3d(4%, 0, 0) scale(1.12);
   }
   100% {
-    object-position: 100% center;
-    transform: scale(1.05);
+    transform: translate3d(-4%, 0, 0) scale(1.12);
   }
 }
 
 /* Vertical pan for portrait images on landscape screens */
 @keyframes kenburns-pan-up {
   0% {
-    object-position: center 100%;
-    transform: scale(1.05);
+    transform: translate3d(0, -4%, 0) scale(1.12);
   }
   100% {
-    object-position: center 0%;
-    transform: scale(1.05);
+    transform: translate3d(0, 4%, 0) scale(1.12);
   }
 }
 
 @keyframes kenburns-pan-down {
   0% {
-    object-position: center 0%;
-    transform: scale(1.05);
+    transform: translate3d(0, 4%, 0) scale(1.12);
   }
   100% {
-    object-position: center 100%;
-    transform: scale(1.05);
+    transform: translate3d(0, -4%, 0) scale(1.12);
   }
 }
 
 /* Ken Burns Classes */
 .kenburns-zoom-in {
   animation: kenburns-zoom-in 25s ease-in-out infinite alternate;
+  will-change: transform;
 }
 
 .kenburns-zoom-out {
   animation: kenburns-zoom-out 25s ease-in-out infinite alternate;
+  will-change: transform;
 }
 
 .kenburns-pan-left {
   animation: kenburns-pan-left 30s ease-in-out infinite alternate;
+  will-change: transform;
 }
 
 .kenburns-pan-right {
   animation: kenburns-pan-right 30s ease-in-out infinite alternate;
+  will-change: transform;
 }
 
 .kenburns-pan-up {
   animation: kenburns-pan-up 30s ease-in-out infinite alternate;
+  will-change: transform;
 }
 
 .kenburns-pan-down {
   animation: kenburns-pan-down 30s ease-in-out infinite alternate;
+  will-change: transform;
 }
 
 /* Video Styles */

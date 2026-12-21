@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import {
   TOTAL_IMAGES,
+  getDayOfYear,
   getDailyImageIndex,
   getDailyDirectionFlip,
   getSmartKenBurnsClass,
@@ -30,13 +31,13 @@ export default function Home() {
   const [loadError, setLoadError] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const mediaDateRef = useRef<Date | null>(null);
 
   // Calculate daily media on client only (after hydration)
   useEffect(() => {
     const today = new Date();
-    const startOfYear = new Date(today.getFullYear(), 0, 0);
-    const diff = today.getTime() - startOfYear.getTime();
-    const dayOfYear = Math.floor(diff / (1000 * 60 * 60 * 24));
+    mediaDateRef.current = today;
+    const dayOfYear = getDayOfYear(today);
 
     const shouldShowVideo = isVideoDay(dayOfYear, today.getFullYear());
     let index: number;
@@ -44,7 +45,7 @@ export default function Home() {
     if (shouldShowVideo) {
       index = getVideoIndex(today);
     } else {
-      index = getDailyImageIndex(TOTAL_IMAGES);
+      index = getDailyImageIndex(TOTAL_IMAGES, today);
     }
 
     // Intentional single post-mount setState: dailyMedia must be computed on
@@ -77,7 +78,7 @@ export default function Home() {
       const imageHeight = imgRef.current.naturalHeight;
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
-      const flipDirection = getDailyDirectionFlip();
+      const flipDirection = getDailyDirectionFlip(mediaDateRef.current ?? new Date());
 
       const smartClass = getSmartKenBurnsClass(
         imageWidth,
@@ -124,6 +125,17 @@ export default function Home() {
     }
   }, [dailyMedia]);
 
+  const rawFocalStyle =
+    dailyMedia && !dailyMedia.isVideo
+      ? focalStyle(getFocalPoint(dailyMedia.index))
+      : undefined;
+  // For pan animations, preserve inline objectPosition for focal framing while
+  // keeping transform-origin centered so translate3d + scale never exposes edges.
+  const imageStyle =
+    rawFocalStyle && kenBurnsClass.startsWith("kenburns-pan-")
+      ? { objectPosition: rawFocalStyle.objectPosition }
+      : rawFocalStyle;
+
   return (
     <div className="fixed inset-0 overflow-hidden bg-black">
       {/* Loading indicator - shown while media is loading or not yet determined */}
@@ -165,7 +177,7 @@ export default function Home() {
             className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${
               isLoaded ? "opacity-100" : "opacity-0"
             } ${kenBurnsClass}`}
-            style={focalStyle(getFocalPoint(dailyMedia.index))}
+            style={imageStyle}
             onLoad={handleImageLoad}
             onError={handleImageError}
           />
