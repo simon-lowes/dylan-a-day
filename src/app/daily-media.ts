@@ -10,12 +10,18 @@ export function lcgNext(seed: number): number {
   return (seed * 16807) % 2147483647;
 }
 
+// DST-safe day of year (1..366) using pure UTC calendar-day difference
+// from local year/month/date so DST transitions never shift rollover by 1 hour.
+export function getDayOfYear(date: Date = new Date()): number {
+  const utcDay = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const utcStart = Date.UTC(date.getFullYear(), 0, 0);
+  return Math.floor((utcDay - utcStart) / 86_400_000);
+}
+
 // Generate a full permutation of [0..totalImages-1] seeded by year
 // Then index by dayOfYear — guarantees no repeats within a year
 export function getDailyImageIndex(totalImages: number, date: Date = new Date()): number {
-  const startOfYear = new Date(date.getFullYear(), 0, 0);
-  const diff = date.getTime() - startOfYear.getTime();
-  const dayOfYear = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const dayOfYear = getDayOfYear(date);
 
   // Create array [0, 1, 2, ..., totalImages-1]
   const indices = Array.from({ length: totalImages }, (_, i) => i);
@@ -63,9 +69,7 @@ export function isVideoDay(dayOfYear: number, year: number): boolean {
 // Get which video (0-29) to display on a video day
 export function getVideoIndex(date: Date): number {
   const year = date.getFullYear();
-  const startOfYear = new Date(year, 0, 0);
-  const diff = date.getTime() - startOfYear.getTime();
-  const dayOfYear = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const dayOfYear = getDayOfYear(date);
 
   // Find the ordinal position of this day within the year's video days.
   // Index that ordinal into a year-seeded permutation of [0..TOTAL_VIDEOS-1]
